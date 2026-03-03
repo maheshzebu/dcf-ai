@@ -1,0 +1,17 @@
+*.png
+*.jpg
+*.jpeg
+*.mp4
+*.zip
+*.pdf
+
+*/datasets
+*/data
+
+*.pth
+*.pt
+*.txt
+*.safetensors
+*.bin
+
+*.tar
