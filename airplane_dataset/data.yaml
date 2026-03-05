@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../test/images
+# test: ../test/images
+
+nc: 1
+names: ['drone']
+
+roboflow:
+  workspace: drone-detec-ezorx
+  project: outdoor-drone-detection-obkge
+  version: 1
+  license: Private
+  url: https://app.roboflow.com/drone-detec-ezorx/outdoor-drone-detection-obkge/1
