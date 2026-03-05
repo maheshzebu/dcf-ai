@@ -72,44 +72,32 @@ class AutoEncoder(nn.Module):
         super().__init__()
 
         # Encoder path
-        self.encoder1 = Encoder([3,    64])
-        self.encoder2 = Encoder([64,   128])
-        self.encoder3 = Encoder([128,  256])
-        self.encoder4 = Encoder([256,  512])
-        self.encoder5 = Encoder([512,  1024])
+        self.encoder1 = Encoder([3,   64])
+        self.encoder2 = Encoder([64,  128])
+        self.encoder3 = Encoder([128, 256])
 
-        # Decoder path — each decoder upsamples and merges with its paired skip
-        # transp: channels[0] -> channels[0], then cat with skip (same size), so 2*channels[0] -> channels[1]
-        self.decoder1 = Decoder([1024, 512])
-        self.decoder2 = Decoder([512,  256])
-        self.decoder3 = Decoder([256,  128])
-        self.decoder4 = Decoder([128,  64])
-        self.decoder5 = Decoder([64,   32])
+        # Decoder path
+        self.decoder3 = Decoder([256, 128])
+        self.decoder4 = Decoder([128, 64])
+        self.decoder5 = Decoder([64,  32])
 
         self.final = nn.Conv2d(32, 1, kernel_size=1)
 
     def forward(self, x):
-        # Encoder — save skip connections
-        s1, x1 = self.encoder1(x)   # s1: (B, 64,   H,    W)
-        s2, x2 = self.encoder2(x1)  # s2: (B, 128,  H/2,  W/2)
-        s3, x3 = self.encoder3(x2)  # s3: (B, 256,  H/4,  W/4)
-        s4, x4 = self.encoder4(x3)  # s4: (B, 512,  H/8,  W/8)
-        s5, x5 = self.encoder5(x4)  # s5: (B, 1024, H/16, W/16)
+        # Encoder
+        s1, x1 = self.encoder1(x)   # (B,64,H,W)
+        s2, x2 = self.encoder2(x1)  # (B,128,H/2,W/2)
+        s3, x3 = self.encoder3(x2)  # (B,256,H/4,W/4)
 
-        ic(s1.shape, s2.shape, s3.shape, s4.shape, s5.shape)
-        ic(x5.shape)
+        # Decoder
+        d3 = self.decoder3(x3, s3)  # (B,128,H/4,W/4)
+        d4 = self.decoder4(d3, s2)  # (B,64,H/2,W/2)
+        d5 = self.decoder5(d4, s1)  # (B,32,H,W)
 
-        # Decoder — each step upsamples and merges with paired skip
-        d1 = self.decoder1(x5, s5)  # (B, 512,  H/16, W/16)
-        d2 = self.decoder2(d1, s4)  # (B, 256,  H/8,  W/8)
-        d3 = self.decoder3(d2, s3)  # (B, 128,  H/4,  W/4)
-        d4 = self.decoder4(d3, s2)  # (B, 64,   H/2,  W/2)
-        d5 = self.decoder5(d4, s1)  # (B, 32,   H,    W)
+        # ic(d3.shape, d4.shape, d5.shape)
 
-        ic(d1.shape, d2.shape, d3.shape, d4.shape, d5.shape)
-
-        out = self.final(d5)         # (B, 1, H, W)
-        ic(out.shape)
+        out = self.final(d5)
+        # ic(out.shape)
 
         return out
 
