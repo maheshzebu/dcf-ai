@@ -29,7 +29,7 @@ class DiceLoss(nn.Module):
 
 class BCEDiceLoss(nn.Module):
 
-    def __init__(self, w_bce=0.2, w_dice=0.7):
+    def __init__(self, w_bce=0.6, w_dice=0.4):
         super().__init__()
 
         self.bce = nn.BCEWithLogitsLoss()
