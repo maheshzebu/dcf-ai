@@ -6,15 +6,50 @@ from tqdm import tqdm
 import os
 from datetime import datetime
 
+class DiceLoss(nn.Module):
 
-"""
-This class acts as a training wrapper
-"""
+    def __init__(self, smooth=1e-6):
+        super().__init__()
+        self.smooth = smooth
+
+    def forward(self, logits, targets):
+
+        probs = torch.sigmoid(logits)
+
+        probs = probs.view(-1)
+        targets = targets.view(-1)
+
+        intersection = (probs * targets).sum()
+
+        dice = (2.0 * intersection + self.smooth) / (
+            probs.sum() + targets.sum() + self.smooth
+        )
+
+        return 1.0 - dice
+
+class BCEDiceLoss(nn.Module):
+
+    def __init__(self, w_bce=0.2, w_dice=0.7):
+        super().__init__()
+
+        self.bce = nn.BCEWithLogitsLoss()
+        self.dice = DiceLoss()
+
+        self.w_bce = w_bce
+        self.w_dice = w_dice
+
+    def forward(self, logits, targets):
+
+        bce_loss = self.bce(logits, targets)
+        dice_loss = self.dice(logits, targets)
+
+        return self.w_bce * bce_loss + self.w_dice * dice_loss
+
 class Optimisation():
 
     def __init__(self, model, device, epochs, learning_rate,
-                 train_dataloader, test_dataloader,
-                 loss=nn.MSELoss(), weight_decay=1e-4):
+                train_dataloader, test_dataloader,
+                loss=None, weight_decay=1e-4):
 
         self.device = device
         self.model = model.to(self.device)
@@ -27,7 +62,10 @@ class Optimisation():
 
         self.loss_list = []
 
-        self.criterion = loss
+        if loss is None:
+            self.criterion = BCEDiceLoss()
+        else:
+            self.criterion = loss
 
         self.optimizer = optim.AdamW(
             self.model.parameters(),
@@ -41,13 +79,17 @@ class Optimisation():
             eta_min=1e-6
         )
 
-        # Mixed precision scaler
         self.scaler = GradScaler()
 
-        # Create experiment directory
         current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-        self.checkpoint_dir = os.path.join("/media/system/ZERBUIS_EXT_STOR/dcf-ai/src/autoencoder_matching/experiments", current_date)
+
+        self.checkpoint_dir = os.path.join(
+            "/media/system/ZERBUIS_EXT_STOR/dcf-ai/src/autoencoder_matching/experiments",
+            current_date
+        )
+
         os.makedirs(self.checkpoint_dir, exist_ok=True)
+
 
     def save_checkpoint(self, epoch):
 
@@ -65,6 +107,7 @@ class Optimisation():
 
         print(f"Checkpoint saved at: {checkpoint_path}")
 
+
     def load_checkpoint(self, checkpoint_path):
 
         checkpoint = torch.load(checkpoint_path, map_location=self.device)
@@ -78,9 +121,11 @@ class Optimisation():
             f"epoch: {checkpoint['epoch']}"
         )
 
+
     def evaluation(self):
 
         self.model.eval()
+
         total_loss = 0
 
         with torch.no_grad():
@@ -89,12 +134,14 @@ class Optimisation():
 
                 for gt_patch, search_patch, target_patch in tepoch:
 
-                    # Move tensors to CUDA
                     gt_patch = gt_patch.to(self.device, non_blocking=True)
                     search_patch = search_patch.to(self.device, non_blocking=True)
-                    target_patch = target_patch.to(self.device, non_blocking=True)
 
-                    total_patch = gt_patch + search_patch
+                    target_patch = target_patch.to(
+                        self.device, non_blocking=True
+                    ).float()
+
+                    total_patch = torch.cat([gt_patch, search_patch], dim=1)
 
                     with autocast():
 
@@ -104,11 +151,15 @@ class Optimisation():
 
                     total_loss += loss.item()
 
+                    prob = torch.sigmoid(output)
+                    pred_mask = (prob > 0.5).float()
+
                     tepoch.set_postfix(batch_loss=loss.item())
 
         avg_loss = total_loss / len(self.test_dataloader)
 
         print("Evaluation Loss:", avg_loss)
+
 
     def train(self):
 
@@ -126,12 +177,14 @@ class Optimisation():
 
                     tepoch.set_description(f"Epoch {epoch}")
 
-                    # Move tensors to CUDA
                     gt_patch = gt_patch.to(self.device, non_blocking=True)
                     search_patch = search_patch.to(self.device, non_blocking=True)
-                    target_patch = target_patch.to(self.device, non_blocking=True)
 
-                    total_patch = gt_patch + search_patch
+                    target_patch = target_patch.to(
+                        self.device, non_blocking=True
+                    ).float()
+
+                    total_patch = torch.cat([gt_patch, search_patch], dim=1)
 
                     self.optimizer.zero_grad()
 
@@ -148,7 +201,6 @@ class Optimisation():
 
                         loss = self.criterion(output, target_patch)
 
-                    # Backprop with AMP
                     self.scaler.scale(loss).backward()
                     self.scaler.step(self.optimizer)
                     self.scaler.update()
@@ -165,10 +217,9 @@ class Optimisation():
 
             self.scheduler.step()
 
-            if epoch % 10 == 0 or  epoch < 10:
+            if epoch % 10 == 0 or epoch < 10:
 
                 self.save_checkpoint(epoch)
-
                 self.evaluation()
 
         self.save_checkpoint(self.epochs)

@@ -72,7 +72,8 @@ class AutoEncoder(nn.Module):
         super().__init__()
 
         # Encoder path
-        self.encoder1 = Encoder([3,   64])
+        # the input is concatinated, the current search region and the target patch
+        self.encoder1 = Encoder([6,   64])
         self.encoder2 = Encoder([64,  128])
         self.encoder3 = Encoder([128, 256])
 

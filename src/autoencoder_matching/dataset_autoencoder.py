@@ -7,7 +7,7 @@ from torchvision import transforms
 
 class SegDataset(Dataset):
 
-    def __init__(self, root_dir, search_pad=20):
+    def __init__(self, root_dir, search_pad=40):
 
         self.search_pad = search_pad
 
